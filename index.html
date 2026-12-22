@@ -1,0 +1,957 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Mospace</title>
+<script src="https://api-maps.yandex.ru/2.1/?apikey=4800b035-1bd5-43d2-bd88-dba327f4e9bc&lang=ru_RU"></script>
+<style>
+:root{
+  --panel-bg:#fafafa; --panel-border:#ddd; --panel-text:#222; --panel-muted:#666;
+  --input-bg:#fff; --input-border:#bbb; --input-text:#222;
+  --item-border:#eee; --item-hover:#f0f0f0;
+  --tile-bg:#fff; --tile-border:#d6d6d6;
+  --tile-active-bg:#2f80ed; --tile-active-text:#fff;
+  --check-active:#2f80ed; --check-border:#bbb; --check-bg:#fff;
+  --modal-bg:#fff; --modal-border:#ddd;
+}
+body.dark-theme{
+  --panel-bg:#24262b; --panel-border:#3a3d44; --panel-text:#e8e8e8; --panel-muted:#a0a4ad;
+  --input-bg:#2f3239; --input-border:#4a4e57; --input-text:#f0f0f0;
+  --item-border:#3a3d44; --item-hover:#33363d;
+  --tile-bg:#2c2f36; --tile-border:#454952;
+  --tile-active-bg:#3b82f6; --tile-active-text:#fff;
+  --check-active:#56db40; --check-border:#5c6068; --check-bg:#2f3239;
+  --modal-bg:#2a2d33; --modal-border:#444851;
+}
+body{margin:0;font-family:Arial;display:flex;height:100vh;overflow:hidden;background:var(--panel-bg);color:var(--panel-text)}
+
+/* ===== ЛЕВАЯ ПАНЕЛЬ ===== */
+.public-sidebar{
+  position:absolute; left:12px; top:12px; z-index:900;
+  width:360px; max-height:78vh;
+  background:var(--panel-bg); color:var(--panel-text);
+  border:1px solid var(--panel-border); border-radius:14px;
+  box-shadow:0 4px 18px rgba(0,0,0,.18);
+  display:flex; flex-direction:column; overflow-y:auto; padding:12px;
+  transition:background .25s, color .25s, border-color .25s;
+}
+
+/* ЛОГО: Mos — белый, pace — жёлтый */
+.brand{
+  font-size:20px; font-weight:900; letter-spacing:.5px;
+  color:#fff; margin-bottom:10px;
+  text-shadow:0 0 2px rgba(0,0,0,.45), 0 1px 2px rgba(0,0,0,.35);
+}
+body:not(.dark-theme) .brand{
+  text-shadow:0 0 3px rgba(0,0,0,.75), 0 1px 3px rgba(0,0,0,.6);
+}
+.brand span{color:#ffcc00; text-shadow:none;}
+
+.search-wrap{
+  display:flex; align-items:center; gap:10px;
+  background:var(--input-bg); border:2px solid var(--input-border);
+  border-radius:26px; padding:14px 18px; margin:4px 0 14px 0;
+  box-shadow:inset 0 1px 3px rgba(0,0,0,.08);
+}
+.search-wrap input{ border:none; background:transparent; width:100%; outline:none; color:var(--input-text); font-size:16px; padding:0; margin:0; }
+.search-wrap input::placeholder{ font-size:15px; }
+
+.section-title{font-size:12px; color:var(--panel-muted); margin:6px 0 4px;}
+#publicPlacesList{ margin-top:2px; display:flex; flex-direction:column; gap:8px; }
+
+.place-card{
+  display:flex; gap:10px; align-items:flex-start;
+  padding:8px; border:1px solid var(--item-border); border-radius:10px;
+  background:var(--input-bg); color:var(--panel-text);
+  cursor:pointer; transition:background .15s, transform .1s;
+}
+.place-card:hover{ background:var(--item-hover); transform:translateY(-1px); }
+.place-card .pc-icon{
+  width:38px; height:38px; border-radius:8px; flex-shrink:0;
+  display:flex; align-items:center; justify-content:center;
+  font-size:20px; background:rgba(0,0,0,.06);
+}
+.place-card .pc-body{ flex:1; min-width:0; }
+.place-card .pc-name{ font-weight:700; font-size:13px; margin-bottom:2px; }
+.place-card .pc-desc{ font-size:12px; color:var(--panel-muted); line-height:1.3; overflow:hidden; text-overflow:ellipsis; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; }
+.place-card .pc-photo{ width:38px; height:38px; border-radius:8px; object-fit:cover; flex-shrink:0; }
+
+/* ===== КНОПКА ИНСТРУМЕНТОВ ===== */
+#toggleToolsBtn{
+  position:absolute; left:12px; bottom:12px; z-index:940;
+  padding:5px 10px;
+  border:1.5px solid #f0f0f0; border-radius:9px;
+  background:#3a3d45; color:#f0f0f0;
+  cursor:pointer; font-weight:bold; font-size:11px;
+  box-shadow:0 3px 10px rgba(0,0,0,.4);
+  text-align:center;
+}
+#toggleToolsBtn:hover{ background:#464a53; }
+
+/* ===== ПРАВАЯ ПАНЕЛЬ ===== */
+.right-panel{
+  position:absolute; right:12px; top:12px; z-index:900;
+  width:310px; max-height:82vh;
+  background:var(--panel-bg); color:var(--panel-text);
+  border:1px solid var(--panel-border); border-radius:14px;
+  box-shadow:0 4px 18px rgba(0,0,0,.18);
+  display:flex; flex-direction:column; overflow-y:auto; padding:12px;
+  transition:background .25s, color .25s, border-color .25s;
+}
+.right-panel.hidden{ display:none; }
+.right-panel-header{ display:flex; justify-content:space-between; align-items:center; margin-bottom:4px; }
+.right-panel-header .rp-title{ font-size:14px; font-weight:800; }
+.right-panel-header .rp-close{ border:none; background:transparent; font-size:16px; cursor:pointer; color:var(--panel-muted); padding:2px 6px; border-radius:6px; }
+.right-panel-header .rp-close:hover{ background:var(--item-hover); color:var(--panel-text); }
+
+#showFiltersBtn{
+  position:absolute; right:12px; top:12px; z-index:899;
+  padding:8px 12px; border:none; border-radius:10px;
+  background:var(--panel-bg); color:var(--panel-text);
+  border:1px solid var(--panel-border);
+  box-shadow:0 2px 10px rgba(0,0,0,.2);
+  cursor:pointer; font-weight:bold; font-size:12px;
+  display:none;
+}
+#showFiltersBtn.visible{ display:block; }
+
+/* Плитки категорий */
+.cat-tiles{ display:flex; gap:8px; margin-bottom:10px; }
+.cat-tile{
+  flex:1; min-height:64px; display:flex; align-items:center; justify-content:center; text-align:center;
+  padding:8px 6px; background:var(--tile-bg); border:1px solid var(--tile-border);
+  border-radius:10px; font-size:12px; font-weight:700; line-height:1.25;
+  color:var(--panel-text); cursor:pointer; transition:all .15s;
+}
+.cat-tile:hover{ filter:brightness(.97); }
+.cat-tile.active{ background:var(--tile-active-bg); color:var(--tile-active-text); border-color:transparent; box-shadow:0 4px 12px rgba(47,128,237,.35); }
+
+/* Чекбоксы фильтров */
+.rp-reset-line{ display:flex; justify-content:flex-end; margin-bottom:6px; }
+.rp-reset-link{ font-size:12px; color:var(--panel-muted); cursor:pointer; user-select:none; }
+.rp-reset-link:hover{ color:var(--panel-text); text-decoration:underline; }
+
+.check-list{ display:flex; flex-direction:column; gap:10px; margin-top:4px; }
+.check-row{
+  display:flex; align-items:center; gap:10px;
+  cursor:pointer; user-select:none; font-size:14px; color:var(--panel-text);
+}
+.check-box{
+  width:22px; height:22px; border-radius:6px; flex-shrink:0;
+  border:2px solid var(--check-border); background:var(--check-bg);
+  display:flex; align-items:center; justify-content:center;
+  font-size:14px; font-weight:900; color:#fff; transition:all .12s;
+}
+.check-row.checked .check-box{
+  background:var(--check-active); border-color:var(--check-active);
+  box-shadow:0 2px 6px rgba(86,219,64,.35);
+}
+.check-row.checked .check-box::after{ content:"✓"; }
+.check-label{ flex:1; line-height:1.25; }
+
+/* ===== ПАНЕЛЬ ИНСТРУМЕНТОВ ===== */
+.sidebar{
+  position:absolute; left:12px; top:12px; bottom:12px; z-index:950;
+  width:340px; background:var(--panel-bg); color:var(--panel-text);
+  border:1px solid var(--panel-border); border-radius:14px;
+  box-shadow:0 8px 28px rgba(0,0,0,.35);
+  display:none; flex-direction:column; overflow-y:auto; padding:10px;
+}
+.sidebar.open{ display:flex; }
+
+/* ===== РЕДАКТОР ФИЛЬТРА ===== */
+.filter-editor-panel{
+  position:absolute; left:364px; top:12px; z-index:960;
+  width:340px; max-height:80vh;
+  background:var(--modal-bg); color:var(--panel-text);
+  border:1px solid var(--modal-border); border-radius:14px;
+  box-shadow:0 8px 28px rgba(0,0,0,.35);
+  display:none; flex-direction:column; overflow-y:auto; padding:12px;
+}
+.filter-editor-panel.open{ display:flex; }
+.filter-editor-header{ display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; }
+.filter-editor-header h3{ font-size:14px; margin:0; }
+.fe-close{ border:none; background:transparent; font-size:16px; cursor:pointer; color:var(--panel-muted); padding:2px 6px; border-radius:6px; }
+.fe-close:hover{ background:var(--item-hover); color:var(--panel-text); }
+
+.fe-cats{ display:flex; gap:6px; margin-bottom:10px; flex-wrap:wrap; }
+.fe-cat{
+  flex:1; min-width:90px; padding:8px 4px; text-align:center; border-radius:10px;
+  border:1px solid var(--tile-border); background:var(--tile-bg); color:var(--panel-text);
+  font-size:11px; font-weight:700; line-height:1.2; cursor:pointer; transition:all .15s;
+  display:flex; align-items:center; justify-content:center; gap:6px;
+}
+.fe-cat:hover{ filter:brightness(.96); }
+.fe-cat.active{ background:var(--tile-active-bg); color:var(--tile-active-text); border-color:transparent; box-shadow:0 4px 12px rgba(47,128,237,.35); }
+
+h2{ font-size:15px; margin:0 0 8px; }
+input,textarea,select{
+  width:100%; padding:6px; margin:4px 0;
+  background:var(--input-bg); color:var(--input-text);
+  border:1px solid var(--input-border); border-radius:5px; font-size:13px; box-sizing:border-box;
+}
+.btn{ padding:8px; border:none; border-radius:6px; font-weight:bold; cursor:pointer; width:100%; margin-top:6px; }
+.primary{ background:#ffdb4d; color:#222; }
+.danger{ background:#ff5c5c; color:#fff; }
+
+#map{ flex:1; height:100vh; width:100%; position:relative; }
+#status{ position:absolute; top:10px; left:50%; transform:translateX(-50%); z-index:1000; background:rgba(0,0,0,.7); color:#fff; padding:6px 12px; border-radius:6px; font-size:12px; }
+
+/* ===== ПЕРЕКЛЮЧАТЕЛЬ ТЕМЫ ===== */
+.theme-switch{
+  position:absolute; bottom:20px; right:20px; z-index:1000;
+  display:flex; align-items:center;
+  width:96px; height:44px; border-radius:22px;
+  background:#2c323d;
+  box-shadow:0 4px 14px rgba(0,0,0,.4), inset 0 2px 4px rgba(0,0,0,.3);
+  cursor:pointer; user-select:none; padding:4px;
+}
+.theme-switch .ts-opt{
+  flex:1; height:100%; display:flex; align-items:center; justify-content:center;
+  font-size:20px; color:#8d97a5; border-radius:18px; transition:all .2s;
+}
+.theme-switch .ts-opt.active{ background:#3b82f6; color:#fff; box-shadow:0 2px 8px rgba(59,130,246,.6); }
+
+.cluster-color-picker{ display:flex; gap:4px; flex-wrap:wrap; margin-top:4px; align-items:center; }
+.cluster-swatch{ width:20px; height:20px; border-radius:50%; cursor:pointer; border:2px solid transparent; }
+.cluster-swatch.selected{ border-color:#888; box-shadow:0 0 0 2px #fff inset; }
+
+.cam-modal{ position:fixed; inset:0; background:rgba(0,0,0,.7); display:none; align-items:center; justify-content:center; z-index:2000; }
+.cam-modal.active{ display:flex; }
+.cam-box{ background:#fff; color:#222; padding:14px; border-radius:10px; width:300px; text-align:center; }
+.cam-box video{ width:100%; border-radius:8px; background:#000; }
+
+/* ===== МОДАЛКА КАРТОЧКИ ===== */
+.place-modal-overlay{
+  position:fixed; inset:0; z-index:1500;
+  background:rgba(0,0,0,.55);
+  display:none; align-items:center; justify-content:center;
+  padding:16px;
+}
+.place-modal-overlay.active{ display:flex; }
+.place-modal{
+  width:100%; max-width:420px;
+  background:var(--modal-bg); color:var(--panel-text);
+  border:1px solid var(--modal-border);
+  border-radius:16px;
+  box-shadow:0 12px 40px rgba(0,0,0,.45);
+  overflow:hidden; position:relative;
+  animation:pop .18s ease;
+}
+@keyframes pop{ from{ transform:scale(.96); opacity:.6; } to{ transform:scale(1); opacity:1; } }
+.place-modal .pm-close{
+  position:absolute; top:10px; right:12px; z-index:2;
+  width:30px; height:30px; border-radius:50%; border:none;
+  background:rgba(0,0,0,.55); color:#fff; font-weight:bold; font-size:15px;
+  cursor:pointer; display:flex; align-items:center; justify-content:center;
+}
+.place-modal .pm-close:hover{ background:rgba(0,0,0,.75); }
+.pm-photo{ width:100%; height:220px; object-fit:cover; display:block; background:rgba(0,0,0,.08); }
+.pm-no-photo{ width:100%; height:150px; display:flex; align-items:center; justify-content:center; font-size:64px; background:rgba(0,0,0,.06); }
+.pm-body{ padding:16px; }
+.pm-title{ font-size:18px; font-weight:800; margin:0 0 6px; }
+.pm-badge{ display:inline-block; padding:2px 8px; border-radius:10px; font-size:11px; background:rgba(0,0,0,.07); color:var(--panel-muted); margin-bottom:10px; }
+.pm-desc{ font-size:14px; line-height:1.45; color:var(--panel-text); margin-bottom:12px; }
+.pm-coords{ font-size:12px; color:var(--panel-muted); }
+.pm-actions{ display:flex; gap:8px; margin-top:14px; }
+.pm-actions button{ flex:1; padding:9px; border:none; border-radius:8px; font-weight:bold; cursor:pointer; font-size:13px; }
+.pm-actions .pm-center{ background:#ffdb4d; color:#222; }
+</style>
+</head>
+<body>
+
+<button id="toggleToolsBtn">🔒 Инструменты</button>
+
+<div class="public-sidebar">
+  <div class="brand">Mos<span>pace</span></div>
+  <div class="search-wrap">
+    <input type="text" id="searchInput" placeholder="Поиск места, адреса или активности..." />
+  </div>
+  <div class="section-title" id="placesCountTitle">Найдено мест</div>
+  <div id="publicPlacesList"></div>
+</div>
+
+<button id="showFiltersBtn">🎛 Фильтры</button>
+
+<div class="right-panel" id="rightPanel">
+  <div class="right-panel-header">
+    <span class="rp-title">Категории и фильтры</span>
+    <button class="rp-close" id="hideRightPanel" title="Скрыть панель">✕</button>
+  </div>
+  <div class="cat-tiles" id="catTiles">
+    <div class="cat-tile" data-cat="open">Открытые<br>пространства</div>
+    <div class="cat-tile" data-cat="culture">Культура<br>и досуг</div>
+    <div class="cat-tile" data-cat="food">Еда и<br>встречи</div>
+  </div>
+  <div class="rp-reset-line">
+    <span class="rp-reset-link" id="resetFiltersOnly">✕ Сбросить фильтры</span>
+  </div>
+  <div class="section-title">Фильтры</div>
+  <div class="check-list" id="filterCheckList"></div>
+</div>
+
+<div class="sidebar" id="toolsSidebar">
+  <h2>🛠️ Инструменты <span style="float:right;font-size:12px;cursor:pointer;color:#d33" id="hideToolsX">✖</span></h2>
+  <button class="btn" id="newFilterBtn" style="background:#e8e8e8;color:#222">➕ Новый фильтр</button>
+  <div id="existingFiltersList" style="margin-top:6px;font-size:12px;color:var(--panel-muted);"></div>
+
+  <hr style="border-color:var(--panel-border)">
+  <input type="text" id="latInput" placeholder="Широта 55.7558">
+  <input type="text" id="lngInput" placeholder="Долгота 37.6173">
+  <input type="text" id="nameInput" placeholder="Название">
+  <textarea id="descInput" placeholder="Описание"></textarea>
+  <div id="typeSelector">
+    <button class="chip type-btn selected" data-type="park">🌳</button>
+    <button class="chip type-btn" data-type="bike">🚲</button>
+    <button class="chip type-btn" data-type="bench">🪑</button>
+    <button class="chip type-btn" data-type="star">⭐</button>
+    <button class="chip type-btn" data-type="coffee">☕</button>
+    <button class="chip type-btn" data-type="photo">📷 Фото</button>
+  </div>
+  <input type="color" id="customColor" value="#56db40" style="width:40px;height:28px;margin:4px 0">
+  <select id="filterSelect"><option value="">— Без фильтра —</option></select>
+
+  <div style="font-size:12px;color:var(--panel-muted);margin-top:8px;font-weight:bold">🎨 Цвет кружка кластера</div>
+  <div class="cluster-color-picker" id="clusterPalette"></div>
+  <div style="display:flex;align-items:center;gap:6px;margin-top:4px">
+    <input type="color" id="clusterCustomColor" value="#ff6b35" style="width:40px;height:28px">
+    <button class="btn" id="clusterResetBtn" style="width:auto;padding:4px 8px;margin:0;background:#e8e8e8;color:#222;font-size:11px">Сброс</button>
+  </div>
+
+  <input type="file" id="photoInput" accept="image/*">
+  <input type="text" id="photoUrlInput" placeholder="Или ссылка на фото">
+  <button class="btn" id="camBtn" style="background:#e8e8e8;color:#222">📸 Снять с камеры</button>
+  <img id="photoPreview" style="max-width:100%;max-height:90px;display:none;margin-top:4px">
+  <button class="btn primary" id="addBtn">➕ Добавить точку</button>
+  <button class="btn" id="pickBtn" style="background:#e8e8e8;color:#222">📍 Указать на карте</button>
+  <button class="btn" id="clearMarkBtn" style="background:#ffe0e0;color:#222;font-size:12px;display:none">✖ Убрать выбранную точку</button>
+  <button class="btn danger" id="resetBtn">🔄 Сбросить всё</button>
+  <div id="placesList"></div>
+</div>
+
+<div class="filter-editor-panel" id="filterEditor">
+  <div class="filter-editor-header">
+    <h3 id="filterEditorTitle">Новый фильтр</h3>
+    <button class="fe-close" id="feCloseX" title="Скрыть редактор">✖</button>
+  </div>
+  <div style="font-size:12px;color:var(--panel-muted);">Категория фильтра (можно несколько):</div>
+  <div class="fe-cats" id="filterCats">
+    <div class="fe-cat" data-cat="open">Открытые пространства</div>
+    <div class="fe-cat" data-cat="culture">Культура и досуг</div>
+    <div class="fe-cat" data-cat="food">Еда и встречи</div>
+  </div>
+  <input type="text" id="filterNameInput" placeholder="Название фильтра">
+  <div id="filterTypes"></div>
+  <div style="font-size:12px;color:var(--panel-muted);margin-top:6px">Места в фильтре:</div>
+  <div id="filterPlacesList" style="max-height:100px;overflow-y:auto;font-size:12px;border:1px solid var(--item-border);padding:4px;border-radius:5px;margin-top:4px"></div>
+  <div id="inlineAddBox" style="display:none;background:#e6f4ff;color:#222;padding:6px;border-radius:6px;margin-top:6px">
+    <input type="text" id="inlName" placeholder="Название">
+    <div style="display:flex;gap:4px">
+      <input type="text" id="inlLat" placeholder="Широта"><input type="text" id="inlLng" placeholder="Долгота">
+    </div>
+    <button class="btn" id="inlPickBtn" style="margin-top:2px;background:#e8e8e8;color:#222">📍 Указать на карте</button>
+    <button class="btn" id="inlClearMarkBtn" style="margin-top:2px;background:#ffe0e0;color:#222;font-size:11px;display:none">✖ Убрать точку</button>
+    <div id="inlTypes">
+      <button class="chip mini-type-btn selected" data-type="park">🌳</button>
+      <button class="chip mini-type-btn" data-type="bike">🚲</button>
+      <button class="chip mini-type-btn" data-type="bench">🪑</button>
+      <button class="chip mini-type-btn" data-type="star">⭐</button>
+      <button class="chip mini-type-btn" data-type="coffee">☕</button>
+      <button class="chip mini-type-btn" data-type="photo">📷</button>
+    </div>
+    <input type="color" id="inlColor" value="#56db40" style="width:40px;height:26px">
+    <button class="btn primary" id="inlSaveBtn" style="margin-top:2px">✅ Добавить в фильтр</button>
+  </div>
+  <button class="btn" id="inlineAddToggle" style="background:#e6f4ff;color:#0070d1;margin-top:6px">➕ Добавить место в фильтр</button>
+  <button class="btn primary" id="saveFilterBtn">💾 Сохранить фильтр</button>
+  <button class="btn danger" id="deleteFilterBtn" style="display:none">🗑 Удалить этот фильтр</button>
+  <button class="btn" id="cancelFilterBtn" style="background:#e8e8e8;color:#222">Отмена</button>
+</div>
+
+<div id="map">
+  <div id="status">Загрузка карты...</div>
+  <div class="theme-switch" id="themeSwitch" title="Светлая / Тёмная тема">
+    <div class="ts-opt" id="tsLight">☀️</div>
+    <div class="ts-opt" id="tsDark">🌙</div>
+  </div>
+</div>
+
+<div class="place-modal-overlay" id="placeModalOverlay">
+  <div class="place-modal">
+    <button class="pm-close" id="pmClose">✖</button>
+    <img id="pmPhoto" class="pm-photo" src="" alt="" style="display:none">
+    <div id="pmNoPhoto" class="pm-no-photo" style="display:none">📍</div>
+    <div class="pm-body">
+      <div class="pm-title" id="pmTitle"></div>
+      <div class="pm-badge" id="pmBadge"></div>
+      <div class="pm-desc" id="pmDesc"></div>
+      <div class="pm-coords" id="pmCoords"></div>
+      <div class="pm-actions">
+        <button class="pm-center" id="pmCenter">Найти на карте</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="cam-modal" id="camModal">
+  <div class="cam-box">
+    <h3 style="margin:0 0 8px;font-size:15px">📸 Снять фото</h3>
+    <video id="camVideo" autoplay playsinline></video>
+    <button class="btn primary" id="camShootBtn">Снять</button>
+    <button class="btn" id="camCloseBtn" style="background:#e8e8e8;color:#222">Закрыть</button>
+  </div>
+</div>
+
+<script>
+const TYPES={park:'🌳',bike:'🚲',bench:'🪑',star:'⭐',coffee:'☕',photo:'📷'};
+const CATS = [
+  { key:'open',    types:['park','bike','bench','photo'] },
+  { key:'culture', types:['star'] },
+  { key:'food',    types:['coffee'] }
+];
+const DEFAULT=[
+{id:1,name:'Парк Горького',coords:[55.7312,37.6018],desc:'Центральный парк — набережная, прокат, выставки.',color:'#56db40',type:'park',photo:''},
+{id:2,name:'Парк «Зарядье»',coords:[55.7510,37.6290],desc:'Современный парк у Кремля с панорамной смотровой.',color:'#56db40',type:'park',photo:''},
+{id:3,name:'Крымская набережная',coords:[55.7290,37.6010],desc:'Прогулочная зона у воды, велодорожки, кафе.',color:'#1e98ff',type:'bike',photo:''},
+{id:4,name:'ВДНХ',coords:[55.8260,37.6370],desc:'Павильоны, фонтаны и большие зелёные аллеи.',color:'#b51eff',type:'star',photo:''},
+{id:5,name:'Патриаршие пруды',coords:[55.7642,37.5921],desc:'Тихое место в центре: пруд, сквер, кофейни рядом.',color:'#ff931e',type:'coffee',photo:''}
+];
+const CLUSTER_COLORS=['#ff6b35','#1e98ff','#56db40','#ed4543','#b51eff','#ffd21e','#333333'];
+const PASSWORD='123456';
+
+let map,places=[],filters=[],nextId=1,nextFid=1,marks={},clusters={};
+let selectedType='park',selectedColor='#56db40',selectedPhoto='',pickMode=false,tmpMark=null;
+let inlType='park',inlPickMode=false,inlTmpMark=null,camStream=null;
+let clusterColor = localStorage.getItem('mp_cluster_color') || '#ff6b35';
+let mapTheme = localStorage.getItem('mp_theme') || 'light';
+let searchText = '';
+
+let activeCats = new Set(['open']);
+let activeFilters = new Set();
+let editingFilterCats = new Set(['open']);
+let modalPlaceId = null;
+let editF = null;
+const CZOOM = 13, CRADIUS = 5, DARK_MAP = 'custom#dark';
+
+function load(){
+ try{places=JSON.parse(localStorage.getItem('mp_places'))||JSON.parse(JSON.stringify(DEFAULT));}catch(e){places=JSON.parse(JSON.stringify(DEFAULT));}
+ try{filters=JSON.parse(localStorage.getItem('mp_filters'))||[];}catch(e){filters=[];}
+ filters = filters.map(f => {
+  let cats = [];
+  if (Array.isArray(f.cats)) cats = f.cats.filter(Boolean);
+  else if (f.cat) cats = [f.cat];
+  else cats = ['open'];
+  return { ...f, cats };
+ });
+ nextId=places.reduce((m,p)=>Math.max(m,p.id),0)+1;
+ nextFid=filters.reduce((m,f)=>Math.max(m,f.id),0)+1;
+}
+function save(){localStorage.setItem('mp_places',JSON.stringify(places));localStorage.setItem('mp_filters',JSON.stringify(filters));}
+
+function isUnlocked(){ return localStorage.getItem('mp_unlocked') === '1'; }
+function unlockTools(){
+ const pw = prompt('Введите пароль для доступа к инструментам:');
+ if(pw === PASSWORD){
+  localStorage.setItem('mp_unlocked','1');
+  document.getElementById('toolsSidebar').classList.add('open');
+  document.getElementById('toggleToolsBtn').textContent = '🔓 Инструменты';
+  renderAll();
+ } else if (pw !== null) { alert('Неверный пароль!'); }
+}
+function lockTools(){
+ localStorage.removeItem('mp_unlocked');
+ document.getElementById('toolsSidebar').classList.remove('open');
+ document.getElementById('filterEditor').classList.remove('open');
+ document.getElementById('toggleToolsBtn').textContent = '🔒 Инструменты';
+}
+function initLock(){
+ const btn = document.getElementById('toggleToolsBtn');
+ btn.onclick = () => {
+  if (isUnlocked()) {
+   document.getElementById('toolsSidebar').classList.remove('open');
+   document.getElementById('filterEditor').classList.remove('open');
+   btn.textContent = '🔒 Инструменты';
+  } else { unlockTools(); }
+ };
+ if (isUnlocked()) {
+  document.getElementById('toolsSidebar').classList.add('open');
+  btn.textContent = '🔓 Инструменты';
+ }
+ document.getElementById('hideToolsX').onclick = lockTools;
+}
+
+function registerDarkLayer(){
+ if(typeof ymaps==='undefined') return;
+ if(!ymaps.layer.storage.get(DARK_MAP)){
+  ymaps.layer.storage.add(DARK_MAP, function DarkLayer(){
+   return new ymaps.Layer('https://core-renderer-tiles.maps.yandex.net/tiles?l=map&theme=dark&%c&%l&scale={{ scale }}');
+  });
+ }
+ if(!ymaps.mapType.storage.get(DARK_MAP)){
+  ymaps.mapType.storage.add(DARK_MAP, new ymaps.MapType('Dark Map',[DARK_MAP]));
+ }
+}
+
+function applyMapTheme(){
+ document.body.classList.toggle('dark-theme', mapTheme === 'dark');
+ if(map){
+  try{
+   if(mapTheme==='dark'){ registerDarkLayer(); map.setType(DARK_MAP); }
+   else { map.setType('yandex#map'); }
+   const layers = map.layers;
+   if(layers && layers.get()) layers.get().options.set('poi', false);
+  }catch(e){ console.warn(e); }
+ }
+ document.getElementById('tsLight').classList.toggle('active', mapTheme === 'light');
+ document.getElementById('tsDark').classList.toggle('active', mapTheme === 'dark');
+}
+
+function renderClusterPalette(){
+ const box=document.getElementById('clusterPalette'); if(!box) return;
+ box.innerHTML='';
+ CLUSTER_COLORS.forEach(c=>{
+  const s=document.createElement('div');
+  s.className='cluster-swatch'+(c.toLowerCase()===clusterColor.toLowerCase()?' selected':'');
+  s.style.background=c; s.title=c;
+  s.onclick=()=>{ clusterColor=c; localStorage.setItem('mp_cluster_color',clusterColor);
+   document.getElementById('clusterCustomColor').value=c; renderClusterPalette(); applyFilter(); };
+  box.appendChild(s);
+ });
+}
+
+function boot(){
+ const st=document.getElementById('status');
+ if(typeof ymaps==='undefined'){ st.textContent='❌ ymaps не загрузился'; st.style.background='#a00'; return; }
+ ymaps.ready(()=>{
+  try{
+   map=new ymaps.Map('map',{center:[55.7558,37.6173],zoom:11,controls:['zoomControl','searchControl']});
+   applyMapTheme();
+   st.textContent='✅ Карта загружена'; setTimeout(()=>st.style.display='none',2000);
+   map.events.add('click',e=>{
+    const c=e.get('coords');
+    if(pickMode){ latInput.value=c[0].toFixed(6); lngInput.value=c[1].toFixed(6);
+     if(tmpMark)map.geoObjects.remove(tmpMark); tmpMark=new ymaps.Placemark(c,{}, {preset:'islands#yellowIcon'}); map.geoObjects.add(tmpMark);
+     document.getElementById('clearMarkBtn').style.display='block';
+     togglePick(false); return; }
+    if(inlPickMode){ inlLat.value=c[0].toFixed(6); inlLng.value=c[1].toFixed(6);
+     if(inlTmpMark)map.geoObjects.remove(inlTmpMark); inlTmpMark=new ymaps.Placemark(c,{}, {preset:'islands#blueIcon'}); map.geoObjects.add(inlTmpMark);
+     inlPickMode=false; document.getElementById('inlPickBtn').textContent='📍 Указать на карте';
+     document.getElementById('inlClearMarkBtn').style.display='block'; }
+   });
+   map.events.add('boundschange',e=>{ if(e.get('newZoom')!==e.get('oldZoom')) applyFilter(); });
+   load(); initLock(); renderAll(); bindUI();
+  }catch(err){ st.textContent='❌ '+err.message; st.style.background='#a00'; console.error(err); }
+ });
+}
+window.addEventListener('load',boot);
+function renderAll(){ renderCatTiles(); renderFilterChecklist(); renderExistingFiltersInTools(); renderSelect(); renderList(); renderPublicList(); applyFilter(); }
+
+function distKm(a,b){ const R=6371,dLat=(b[0]-a[0])*Math.PI/180,dLon=(b[1]-a[1])*Math.PI/180,l1=a[0]*Math.PI/180,l2=b[0]*Math.PI/180;
+ const h=Math.sin(dLat/2)**2+Math.cos(l1)*Math.cos(l2)*Math.sin(dLon/2)**2; return 2*R*Math.asin(Math.sqrt(h)); }
+
+function buildClusters(points,r){
+ const used=new Set(), clusters=[];
+ points.forEach((p,i)=>{ if(used.has(i))return; used.add(i); const g=[p];
+  points.forEach((q,j)=>{ if(used.has(j))return; if(distKm(p.coords,q.coords)<=r){ used.add(j); g.push(q); } });
+  clusters.push(g); });
+ return clusters;
+}
+
+function makeIcon(color,type){
+ let svg;
+ if(type==='photo'){
+  svg=`<svg xmlns="http://www.w3.org/2000/svg" width="40" height="50" viewBox="0 0 40 50"><path d="M20 0C9 0 0 9 0 20c0 15 20 30 20 30s20-15 20-30C40 9 31 0 20 0z" fill="${color}" stroke="#fff" stroke-width="2"/><rect x="11" y="15" width="18" height="13" rx="3" fill="#fff"/><circle cx="20" cy="21.5" r="3.5" fill="${color}"/><rect x="16" y="12" width="8" height="4" rx="2" fill="#fff"/></svg>`;
+ }else{
+  svg=`<svg xmlns="http://www.w3.org/2000/svg" width="36" height="46" viewBox="0 0 36 46"><path d="M18 0C8 0 0 8 0 18c0 13 18 28 18 28s18-15 18-28C36 8 28 0 18 0z" fill="${color}" stroke="#fff" stroke-width="2"/><circle cx="18" cy="18" r="12" fill="#fff" opacity="0.9"/><text x="18" y="25" font-size="16" text-anchor="middle">${TYPES[type]||'📍'}</text></svg>`;
+ }
+ return{ iconLayout:'default#image', iconImageHref:'data:image/svg+xml;charset=UTF-8,'+encodeURIComponent(svg), iconImageSize:[type==='photo'?40:36,type==='photo'?50:46], iconImageOffset:[type==='photo'?-20:-18,type==='photo'?-50:-46] };
+}
+
+function makeClusterIcon(n){
+ const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48"><circle cx="24" cy="24" r="22" fill="${clusterColor}" fill-opacity="0.25"/><circle cx="24" cy="24" r="16" fill="${clusterColor}" stroke="#fff" stroke-width="3"/><text x="24" y="30" font-size="16" font-weight="bold" text-anchor="middle" fill="#fff" font-family="Arial">${n}</text></svg>`;
+ return{ iconLayout:'default#image', iconImageHref:'data:image/svg+xml;charset=UTF-8,'+encodeURIComponent(svg), iconImageSize:[48,48], iconImageOffset:[-24,-24] };
+}
+
+function rr(ctx,x,y,w,h,r){
+ ctx.beginPath();
+ ctx.moveTo(x+r,y);
+ ctx.arcTo(x+w,y,x+w,y+h,r);
+ ctx.arcTo(x+w,y+h,x,y+h,r);
+ ctx.arcTo(x,y+h,x,y,r);
+ ctx.arcTo(x,y,x+w,y,r);
+ ctx.closePath();
+}
+
+function squarePhoto(dataUrl,color,cb){
+ const img=new Image(); img.crossOrigin='anonymous';
+ img.onload=()=>{
+  const S=96, tail=20, pad=5;
+  const c=document.createElement('canvas'); c.width=S; c.height=S+tail;
+  const ctx=c.getContext('2d');
+  ctx.fillStyle=color;
+  ctx.beginPath();
+  ctx.moveTo(S/2-10, S-4);
+  ctx.lineTo(S/2+10, S-4);
+  ctx.lineTo(S/2, S+tail);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle=color;
+  rr(ctx, pad, pad, S-pad*2, S-pad*2, 14); ctx.fill();
+  const bpad=8;
+  ctx.fillStyle='#fff';
+  rr(ctx, bpad, bpad, S-bpad*2, S-bpad*2, 10); ctx.fill();
+  const iw=img.width, ih=img.height, m=Math.min(iw,ih);
+  const sx=(iw-m)/2, sy=(ih-m)/2;
+  ctx.save();
+  rr(ctx, bpad+1, bpad+1, S-(bpad+1)*2, S-(bpad+1)*2, 8);
+  ctx.clip();
+  ctx.drawImage(img, sx, sy, m, m, bpad+1, bpad+1, S-(bpad+1)*2, S-(bpad+1)*2);
+  ctx.restore();
+  cb(c.toDataURL('image/png'));
+ };
+ img.onerror=()=>cb(dataUrl);
+ img.src=dataUrl;
+}
+
+function addMark(p){
+ const balloon=`${p.photo?`<img src="${p.photo}" style="max-width:100%;max-height:150px;display:block;margin-bottom:6px;border-radius:6px">`:''}<b>${esc(p.name)}</b><br>${esc(p.desc||'')}<br><small>${p.coords.join(', ')}</small>${isUnlocked()?`<br><br><button onclick="delPlace(${p.id})" style="background:#ff5c5c;color:#fff;border:none;border-radius:4px;padding:4px 8px">🗑 Удалить</button>`:''}`;
+ const content={ balloonContentBody:balloon, hintContent:p.name };
+ if(p.type==='photo' && p.photo){
+  const key=p.color+'|'+p.photo.slice(-64);
+  if(p._sqKey===key && p._sqData){
+   addPm(p, content, { iconLayout:'default#image', iconImageHref:p._sqData, iconImageSize:[52,64], iconImageOffset:[-26,-64] });
+  } else {
+   squarePhoto(p.photo, p.color, d=>{
+    p._sqData=d; p._sqKey=key;
+    addPm(p, content, { iconLayout:'default#image', iconImageHref:d, iconImageSize:[52,64], iconImageOffset:[-26,-64] });
+   });
+  }
+ } else { addPm(p, content, makeIcon(p.color, p.type)); }
+}
+function addPm(p,c,o){ const pm=new ymaps.Placemark(p.coords,c,o); marks[p.id]=pm; map.geoObjects.add(pm); }
+
+function catMatches(p){
+ if(!activeCats.size && !activeFilters.size) return true;
+ if(!activeCats.size) return true;
+ let ok = false;
+ CATS.forEach(c => {
+  if(activeCats.has(c.key) && c.types.includes(p.type)) ok = true;
+ });
+ return ok;
+}
+
+function filterMatches(p){
+ if(!activeFilters.size) return true;
+ let ok = false;
+ filters.forEach(f => {
+  if(activeFilters.has(f.id) && (f.types.includes(p.type)||f.placeIds.includes(p.id))) ok = true;
+ });
+ return ok;
+}
+
+function filterPointsBySearchAndFilter(){
+ return places.filter(p=>{
+  const mCat = catMatches(p);
+  const mFlt = filterMatches(p);
+  const mSearch = !searchText || p.name.toLowerCase().includes(searchText.toLowerCase()) || (p.desc||'').toLowerCase().includes(searchText.toLowerCase());
+  return mCat && mFlt && mSearch;
+ });
+}
+
+function applyFilter(){
+ Object.values(marks).forEach(m=>map.geoObjects.remove(m));
+ Object.values(clusters).forEach(m=>map.geoObjects.remove(m));
+ marks={}; clusters={};
+ const list = filterPointsBySearchAndFilter();
+ if(!list.length) return;
+ const zoom=map.getZoom();
+
+ if(zoom<CZOOM){
+  buildClusters(list,CRADIUS).forEach(g=>{
+   if(g.length===1) addMark(g[0]);
+   else{
+    const lat=g.reduce((s,p)=>s+p.coords[0],0)/g.length, lng=g.reduce((s,p)=>s+p.coords[1],0)/g.length;
+    const names=g.map(p=>'• '+p.name).join('<br>');
+    const cm=new ymaps.Placemark([lat,lng],{ balloonContentHeader:`<b>${g.length} мест в радиусе 5 км</b>`, balloonContentBody:`<div style="font-size:13px;max-height:200px;overflow-y:auto">${names}</div>`, hintContent:`${g.length} мест` }, makeClusterIcon(g.length));
+    cm.events.add('click',()=>map.setCenter([lat,lng],CZOOM,{duration:500}));
+    clusters['c'+g[0].id]=cm; map.geoObjects.add(cm);
+   }
+  });
+ } else list.forEach(addMark);
+}
+
+function openPlaceModal(id){
+ const p = places.find(x=>x.id===id);
+ if(!p) return;
+ modalPlaceId = id;
+ document.getElementById('pmTitle').textContent = p.name;
+ document.getElementById('pmBadge').textContent = (TYPES[p.type]||'📍') + ' ' + (p.type==='park'?'Парк':p.type==='bike'?'Велозона':p.type==='bench'?'Лавочка':p.type==='star'?'Достопримечательность':p.type==='coffee'?'Кафе':'Фото');
+ document.getElementById('pmDesc').textContent = p.desc || 'Описание не добавлено.';
+ document.getElementById('pmCoords').textContent = 'Координаты: ' + p.coords[0].toFixed(5) + ', ' + p.coords[1].toFixed(5);
+ const photoEl = document.getElementById('pmPhoto');
+ const noPhotoEl = document.getElementById('pmNoPhoto');
+ if(p.photo){ photoEl.src = p.photo; photoEl.style.display = 'block'; noPhotoEl.style.display = 'none'; }
+ else { photoEl.src = ''; photoEl.style.display = 'none'; noPhotoEl.textContent = TYPES[p.type] || '📍'; noPhotoEl.style.display = 'flex'; }
+ document.getElementById('placeModalOverlay').classList.add('active');
+}
+function closePlaceModal(){
+ document.getElementById('placeModalOverlay').classList.remove('active');
+ modalPlaceId = null;
+}
+
+function renderCatTiles(){
+ const box = document.getElementById('catTiles');
+ box.querySelectorAll('.cat-tile').forEach(t=>{
+  t.classList.toggle('active', activeCats.has(t.dataset.cat));
+ });
+}
+function renderFilterChecklist(){
+ const box = document.getElementById('filterCheckList'); box.innerHTML='';
+ if(!filters.length){
+  box.innerHTML = '<div style="font-size:12px;color:var(--panel-muted);">Нет фильтров. Создай их в инструментах.</div>';
+  return;
+ }
+ filters.forEach(f => {
+  const row = document.createElement('div');
+  row.className = 'check-row' + (activeFilters.has(f.id) ? ' checked' : '');
+  const cnt = places.filter(p=>f.types.includes(p.type)||f.placeIds.includes(p.id)).length;
+  row.innerHTML = `<span class="check-box"></span><span class="check-label">${esc(f.name)} <small style="color:var(--panel-muted)">(${cnt})</small></span>`;
+  row.onclick = () => {
+   if (activeFilters.has(f.id)) activeFilters.delete(f.id);
+   else activeFilters.add(f.id);
+   renderFilterChecklist(); applyFilter(); renderPublicList();
+  };
+  row.ondblclick = () => {
+   if(!isUnlocked()) { alert('Разблокируйте инструменты (пароль 123456), чтобы редактировать фильтр.'); return; }
+   openFilterEditor(f.id);
+  };
+  box.appendChild(row);
+ });
+}
+
+function renderExistingFiltersInTools(){
+ const box = document.getElementById('existingFiltersList');
+ if(!box) return;
+ if(!filters.length){ box.innerHTML='<div style="margin-top:6px;color:#999">Нет созданных фильтров</div>'; return; }
+ box.innerHTML = '<div style="margin-top:6px;font-weight:bold;color:var(--panel-text)">Редактировать фильтр:</div>';
+ filters.forEach(f => {
+  const row = document.createElement('div');
+  row.style.cssText = 'display:flex;align-items:center;gap:6px;padding:4px 0;border-bottom:1px solid var(--item-border);cursor:pointer;font-size:12px;color:var(--panel-text)';
+  row.innerHTML = `<span style="flex:1">${esc(f.name)}</span><span style="color:var(--panel-muted);font-size:11px">✎</span>`;
+  row.onclick = () => openFilterEditor(f.id);
+  box.appendChild(row);
+ });
+}
+
+function renderPublicList(){
+ const el=document.getElementById('publicPlacesList'); el.innerHTML='';
+ const list = filterPointsBySearchAndFilter();
+ document.getElementById('placesCountTitle').textContent = 'Найдено ' + list.length + ' мест';
+ if(!list.length){ el.innerHTML='<div style="color:#999;font-size:13px">Ничего не найдено</div>'; return; }
+ list.forEach(p=>{
+  const d=document.createElement('div'); d.className='place-card';
+  const iconHtml = p.photo ? `<img class="pc-photo" src="${p.photo}">` : `<div class="pc-icon">${TYPES[p.type]||'📍'}</div>`;
+  d.innerHTML = `${iconHtml}<div class="pc-body"><div class="pc-name">${esc(p.name)}</div><div class="pc-desc">${esc(p.desc||'Без описания')}</div></div>`;
+  d.onclick = () => { map.panTo(p.coords,{flying:true,duration:500}); if(map.getZoom()<CZOOM) map.setZoom(CZOOM,{duration:500}); else setTimeout(()=>{ if(marks[p.id]) marks[p.id].balloon.open(); },600); };
+  d.ondblclick = (e) => { e.preventDefault(); const z = Math.max(map.getZoom(), 15); map.setCenter(p.coords, z, {duration:600, flying:true}); openPlaceModal(p.id); };
+  el.appendChild(d);
+ });
+}
+
+function renderList(){
+ const el=document.getElementById('placesList'); el.innerHTML='';
+ places.forEach(p=>{
+  const d=document.createElement('div'); d.style.cssText='padding:6px;border-bottom:1px solid var(--item-border);cursor:pointer;font-size:13px;display:flex;align-items:center;gap:6px;color:var(--panel-text)';
+  d.innerHTML=`<span>${TYPES[p.type]||'📍'}</span><span style="flex:1">${esc(p.name)}</span>${p.photo?`<img src="${p.photo}" style="width:20px;height:20px;border-radius:3px;object-fit:cover">`:''}<span style="width:10px;height:10px;border-radius:50%;background:${p.color}"></span>`;
+  d.onclick=()=>{ map.panTo(p.coords,{flying:true,duration:500}); if(map.getZoom()<CZOOM) map.setZoom(CZOOM,{duration:500}); else setTimeout(()=>{ if(marks[p.id]) marks[p.id].balloon.open(); },600); };
+  el.appendChild(d);
+ });
+}
+
+function renderSelect(){
+ const s=document.getElementById('filterSelect'); s.innerHTML='<option value="">— Без фильтра —</option>';
+ filters.forEach(f=>{ const o=document.createElement('option'); o.value=f.id; o.textContent=f.name; s.appendChild(o); });
+}
+function delPlace(id){ if(!confirm('Удалить?'))return; places=places.filter(p=>p.id!==id); filters.forEach(f=>f.placeIds=f.placeIds.filter(x=>x!==id)); save(); renderAll(); }
+function togglePick(f){
+ pickMode = typeof f==='boolean'?f:!pickMode;
+ const btn = document.getElementById('pickBtn');
+ btn.textContent = pickMode ? '✖ Отменить выбор' : '📍 Указать на карте';
+ btn.style.background = pickMode ? '#ffdb4d' : '#e8e8e8';
+ if(pickMode && tmpMark){ map.geoObjects.remove(tmpMark); tmpMark=null; document.getElementById('clearMarkBtn').style.display='none'; }
+}
+
+function renderEditorCats(){
+ document.querySelectorAll('#filterCats .fe-cat').forEach(x=>{
+  x.classList.toggle('active', editingFilterCats.has(x.dataset.cat));
+ });
+}
+function openFilterEditor(id){
+ editF=id;
+ document.getElementById('filterEditor').classList.add('open');
+ document.getElementById('inlineAddBox').style.display='none';
+ window.__draft=[];
+ document.getElementById('filterTypes').innerHTML=Object.entries(TYPES).map(([k,v])=>`<label style="display:inline-block;margin:2px 4px 2px 0;font-size:12px;background:#f5f5f5;padding:2px 6px;border-radius:10px"><input type="checkbox" value="${k}"> ${v}</label>`).join('');
+ editingFilterCats.clear();
+ if(id){
+  const f=filters.find(x=>x.id===id);
+  document.getElementById('filterEditorTitle').textContent='Редактировать фильтр';
+  document.getElementById('filterNameInput').value=f.name;
+  (f.cats && f.cats.length ? f.cats : ['open']).forEach(c=>editingFilterCats.add(c));
+  document.querySelectorAll('#filterTypes input').forEach(cb=>cb.checked=f.types.includes(cb.value));
+  renderFilterPlaces(f.placeIds);
+  document.getElementById('deleteFilterBtn').style.display='block';
+ } else {
+  document.getElementById('filterEditorTitle').textContent='Новый фильтр';
+  document.getElementById('filterNameInput').value='';
+  editingFilterCats.add(activeCats.size ? [...activeCats][0] : 'open');
+  renderFilterPlaces([]);
+  document.getElementById('deleteFilterBtn').style.display='none';
+ }
+ renderEditorCats();
+}
+function closeFilterEditor(){ document.getElementById('filterEditor').classList.remove('open'); editF=null; }
+
+function bindUI(){
+ document.getElementById('searchInput').oninput = e => { searchText = e.target.value.trim(); applyFilter(); renderPublicList(); };
+
+ document.getElementById('resetFiltersOnly').onclick = () => {
+  activeFilters.clear();
+  renderFilterChecklist(); applyFilter(); renderPublicList();
+ };
+
+ document.getElementById('hideRightPanel').onclick = () => {
+  document.getElementById('rightPanel').classList.add('hidden');
+  document.getElementById('showFiltersBtn').classList.add('visible');
+ };
+ document.getElementById('showFiltersBtn').onclick = () => {
+  document.getElementById('rightPanel').classList.remove('hidden');
+  document.getElementById('showFiltersBtn').classList.remove('visible');
+ };
+
+ document.querySelectorAll('#catTiles .cat-tile').forEach(t=>{
+  t.onclick = () => {
+   const k = t.dataset.cat;
+   if(activeCats.has(k)) activeCats.delete(k);
+   else activeCats.add(k);
+   renderCatTiles(); applyFilter(); renderPublicList();
+  };
+ });
+
+ document.getElementById('tsLight').onclick = (e) => { e.stopPropagation(); if(mapTheme!=='light'){ mapTheme='light'; localStorage.setItem('mp_theme',mapTheme); applyMapTheme(); } };
+ document.getElementById('tsDark').onclick = (e) => { e.stopPropagation(); if(mapTheme!=='dark'){ mapTheme='dark'; localStorage.setItem('mp_theme',mapTheme); applyMapTheme(); } };
+ document.getElementById('themeSwitch').onclick = () => { mapTheme = mapTheme==='dark'?'light':'dark'; localStorage.setItem('mp_theme',mapTheme); applyMapTheme(); };
+
+ document.querySelectorAll('#filterCats .fe-cat').forEach(c=>{
+  c.onclick = () => {
+   const k = c.dataset.cat;
+   if(editingFilterCats.has(k)) editingFilterCats.delete(k);
+   else editingFilterCats.add(k);
+   renderEditorCats();
+  };
+ });
+ document.getElementById('feCloseX').onclick = closeFilterEditor;
+
+ document.getElementById('deleteFilterBtn').onclick = () => {
+  if(editF == null) return;
+  if(!confirm('Удалить этот фильтр?')) return;
+  filters = filters.filter(x=>x.id !== editF);
+  activeFilters.delete(editF);
+  save(); closeFilterEditor(); renderAll();
+ };
+
+ document.getElementById('pmClose').onclick = closePlaceModal;
+ document.getElementById('placeModalOverlay').onclick = (e) => { if(e.target.id === 'placeModalOverlay') closePlaceModal(); };
+ document.getElementById('pmCenter').onclick = () => {
+  if(modalPlaceId == null) return;
+  const p = places.find(x=>x.id===modalPlaceId);
+  if(!p) return;
+  closePlaceModal();
+  const z = Math.max(map.getZoom(), 15);
+  map.setCenter(p.coords, z, {duration:600, flying:true});
+  setTimeout(()=>{ if(marks[p.id]) marks[p.id].balloon.open(); }, 700);
+ };
+
+ document.getElementById('addBtn').onclick=()=>{
+  const lat=parseFloat(latInput.value.replace(',','.')), lng=parseFloat(lngInput.value.replace(',','.'));
+  if(isNaN(lat)||isNaN(lng)) return alert('Введи координаты');
+  const p={ id:nextId++, name:nameInput.value.trim()||'Без названия', coords:[lat,lng], desc:descInput.value.trim(), color:selectedColor, type:selectedType, photo:selectedPhoto };
+  places.push(p);
+  const sel=filterSelect.value; if(sel){ const f=filters.find(x=>x.id==sel); if(f) f.placeIds.push(p.id); }
+  save(); renderAll(); map.panTo([lat,lng],{flying:true});
+  latInput.value=lngInput.value=nameInput.value=descInput.value=''; photoInput.value=photoUrlInput.value=''; selectedPhoto=''; photoPreview.src=''; photoPreview.style.display='none';
+  if(tmpMark){ map.geoObjects.remove(tmpMark); tmpMark=null; document.getElementById('clearMarkBtn').style.display='none'; }
+ };
+ document.getElementById('pickBtn').onclick=()=>togglePick();
+ document.getElementById('clearMarkBtn').onclick=()=>{
+  if(tmpMark){ map.geoObjects.remove(tmpMark); tmpMark=null; }
+  document.getElementById('clearMarkBtn').style.display='none';
+  latInput.value=''; lngInput.value='';
+  if(pickMode) togglePick(false);
+ };
+ document.getElementById('resetBtn').onclick=()=>{ if(confirm('Сбросить всё?')){ localStorage.clear(); load(); initLock(); renderAll(); } };
+ document.getElementById('newFilterBtn').onclick=()=>openFilterEditor(null);
+ document.getElementById('cancelFilterBtn').onclick=closeFilterEditor;
+ document.getElementById('saveFilterBtn').onclick=()=>{
+  const name=filterNameInput.value.trim()||'Фильтр';
+  const types=[...document.querySelectorAll('#filterTypes input:checked')].map(c=>c.value);
+  let ids=[...document.querySelectorAll('#filterPlacesList input:checked')].map(c=>parseInt(c.value));
+  if(!editF && window.__draft) ids=ids.concat(window.__draft);
+  const catsArr = [...editingFilterCats];
+  if(editF){ const f=filters.find(x=>x.id===editF); f.name=name; f.types=types; f.placeIds=[...new Set(ids)]; f.cats=catsArr; delete f.cat; }
+  else filters.push({ id:nextFid++, name, types, placeIds:[...new Set(ids)], cats:catsArr });
+  save(); closeFilterEditor(); renderAll();
+ };
+ document.getElementById('customColor').oninput=e=>selectedColor=e.target.value;
+ document.querySelectorAll('#typeSelector .type-btn').forEach(b=>b.onclick=()=>{ document.querySelectorAll('#typeSelector .type-btn').forEach(x=>x.classList.remove('selected')); b.classList.add('selected'); selectedType=b.dataset.type; });
+ document.getElementById('photoInput').onchange=e=>{ const f=e.target.files[0]; if(!f)return; const r=new FileReader(); r.onload=ev=>{ selectedPhoto=ev.target.result; photoPreview.src=selectedPhoto; photoPreview.style.display='block'; }; r.readAsDataURL(f); };
+ document.getElementById('photoUrlInput').oninput=e=>{ selectedPhoto=e.target.value.trim(); photoPreview.src=selectedPhoto; photoPreview.style.display=selectedPhoto?'block':'none'; };
+ document.getElementById('camBtn').onclick=openCam; document.getElementById('camCloseBtn').onclick=closeCam; document.getElementById('camShootBtn').onclick=shootCam;
+
+ document.getElementById('clusterCustomColor').oninput=e=>{ clusterColor=e.target.value; localStorage.setItem('mp_cluster_color',clusterColor); renderClusterPalette(); applyFilter(); };
+ document.getElementById('clusterResetBtn').onclick=()=>{ clusterColor='#ff6b35'; localStorage.setItem('mp_cluster_color',clusterColor); document.getElementById('clusterCustomColor').value=clusterColor; renderClusterPalette(); applyFilter(); };
+
+ document.getElementById('inlineAddToggle').onclick=()=>{ const b=document.getElementById('inlineAddBox'); b.style.display = b.style.display==='none'?'block':'none'; };
+ document.querySelectorAll('#inlTypes .mini-type-btn').forEach(b=>b.onclick=()=>{ document.querySelectorAll('#inlTypes .mini-type-btn').forEach(x=>x.classList.remove('selected')); b.classList.add('selected'); inlType=b.dataset.type; });
+ document.getElementById('inlPickBtn').onclick=()=>{
+  inlPickMode = !inlPickMode;
+  const btn = document.getElementById('inlPickBtn');
+  btn.textContent = inlPickMode ? '✖ Отменить выбор' : '📍 Указать на карте';
+  if(inlPickMode && inlTmpMark){ map.geoObjects.remove(inlTmpMark); inlTmpMark=null; document.getElementById('inlClearMarkBtn').style.display='none'; }
+ };
+ document.getElementById('inlClearMarkBtn').onclick=()=>{
+  if(inlTmpMark){ map.geoObjects.remove(inlTmpMark); inlTmpMark=null; }
+  document.getElementById('inlClearMarkBtn').style.display='none';
+  inlLat.value=''; inlLng.value='';
+  if(inlPickMode){ inlPickMode=false; document.getElementById('inlPickBtn').textContent='📍 Указать на карте'; }
+ };
+ document.getElementById('inlSaveBtn').onclick=()=>{
+  const lat=parseFloat(inlLat.value.replace(',','.')), lng=parseFloat(inlLng.value.replace(',','.'));
+  if(isNaN(lat)||isNaN(lng)) return alert('Введи координаты');
+  const p={ id:nextId++, name:inlName.value.trim()||'Без названия', coords:[lat,lng], desc:'', color:inlColor.value, type:inlType, photo:'' };
+  places.push(p);
+  if(editF){ const f=filters.find(x=>x.id===editF); if(f) f.placeIds.push(p.id); } else window.__draft.push(p.id);
+  save(); renderAll(); inlName.value=inlLat.value=inlLng.value='';
+  if(inlTmpMark){ map.geoObjects.remove(inlTmpMark); inlTmpMark=null; }
+  inlPickMode=false; document.getElementById('inlPickBtn').textContent='📍 Указать на карте';
+  document.getElementById('inlClearMarkBtn').style.display='none';
+  renderFilterPlaces(editF?filters.find(x=>x.id===editF).placeIds:window.__draft);
+ };
+
+ renderClusterPalette();
+ document.getElementById('clusterCustomColor').value = clusterColor;
+ applyMapTheme();
+}
+
+function renderFilterPlaces(ids){
+ ids=ids||[]; const b=document.getElementById('filterPlacesList'); b.innerHTML='';
+ places.forEach(p=>{ const l=document.createElement('label'); l.style.display='block'; const cb=document.createElement('input'); cb.type='checkbox'; cb.value=p.id; cb.checked=ids.includes(p.id); l.appendChild(cb); l.appendChild(document.createTextNode(' '+(TYPES[p.type]||'📍')+' '+p.name)); b.appendChild(l); });
+}
+
+async function openCam(){ try{ camStream=await navigator.mediaDevices.getUserMedia({video:true}); const v=document.getElementById('camVideo'); v.srcObject=camStream; document.getElementById('camModal').classList.add('active'); }catch(e){ alert('Нет камеры: '+e.message); } }
+function closeCam(){ const v=document.getElementById('camVideo'); if(v.srcObject){ v.srcObject.getTracks().forEach(t=>t.stop()); v.srcObject=null; } camStream=null; document.getElementById('camModal').classList.remove('active'); }
+function shootCam(){ const v=document.getElementById('camVideo'); const c=document.createElement('canvas'); c.width=v.videoWidth; c.height=v.videoHeight; c.getContext('2d').drawImage(v,0,0); selectedPhoto=c.toDataURL('image/jpeg',0.8); photoPreview.src=selectedPhoto; photoPreview.style.display='block'; selectedType='photo'; document.querySelectorAll('#typeSelector .type-btn').forEach(x=>x.classList.toggle('selected',x.dataset.type==='photo')); closeCam(); }
+function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+</script>
+</body>
+</html>
